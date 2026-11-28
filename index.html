@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나만의 웹 메모장</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- 왼쪽 사이드바: 메모 목록 및 검색 -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">📝</span>
+          <h1>메모장</h1>
+        </div>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="themeToggle"
+            title="다크 모드 전환"
+            aria-label="다크 모드 전환"
+          >
+            🌙
+          </button>
+          <button
+            type="button"
+            class="primary-btn"
+            id="newNoteBtn"
+            title="새 메모 만들기"
+          >
+            + 새 메모
+          </button>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="메모 제목, 내용 또는 #태그 검색..."
+          aria-label="메모 검색"
+        />
+      </div>
+
+      <div class="tag-filter-bar hidden" id="tagFilterBar" aria-label="태그 필터"></div>
+
+      <div class="note-count" id="noteCount">총 0개의 메모</div>
+
+      <ul class="note-list" id="noteList" aria-label="메모 목록"></ul>
+    </aside>
+
+    <!-- 오른쪽 메인 영역: 메모 편집기 -->
+    <main class="editor-area">
+      <header class="editor-toolbar">
+        <div class="toolbar-left">
+          <button
+            type="button"
+            class="icon-btn mobile-only"
+            id="sidebarToggle"
+            title="목록 열기/닫기"
+            aria-label="목록 열기/닫기"
+          >
+            ☰
+          </button>
+          <span class="save-status" id="saveStatus">자동 저장됨</span>
+        </div>
+
+        <div class="toolbar-right" id="editorActions">
+          <span class="char-count" id="charCount">0자</span>
+          <button
+            type="button"
+            class="ghost-btn"
+            id="downloadBtn"
+            title=".txt 파일로 다운로드"
+          >
+            ⬇️ .txt
+          </button>
+          <button
+            type="button"
+            class="ghost-btn"
+            id="pinBtn"
+            title="상단 고정"
+          >
+            📌 고정
+          </button>
+          <button
+            type="button"
+            class="ghost-btn danger"
+            id="deleteBtn"
+            title="메모 삭제"
+          >
+            🗑️ 삭제
+          </button>
+        </div>
+      </header>
+
+      <section class="editor-content" id="editorContent">
+        <input
+          type="text"
+          id="noteTitle"
+          class="note-title-input"
+          placeholder="제목을 입력하세요"
+          aria-label="메모 제목"
+        />
+        <div class="note-meta" id="noteMeta"></div>
+        <div class="tag-editor" id="tagEditor">
+          <div class="tag-list" id="noteTagList"></div>
+          <input
+            type="text"
+            id="tagInput"
+            class="tag-input"
+            placeholder="#태그 입력 후 Enter (예: 업무, 아이디어)"
+            aria-label="태그 추가"
+          />
+        </div>
+        <textarea
+          id="noteBody"
+          class="note-body-input"
+          placeholder="여기에 자유롭게 메모를 작성하세요..."
+          aria-label="메모 내용"
+        ></textarea>
+      </section>
+
+      <section class="empty-state hidden" id="emptyState">
+        <div class="empty-icon">✍️</div>
+        <h2>선택된 메모가 없습니다</h2>
+        <p>왼쪽 목록에서 메모를 선택하거나 새 메모를 만들어 보세요.</p>
+        <button type="button" class="primary-btn" id="emptyNewBtn">
+          + 첫 메모 작성하기
+        </button>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
