@@ -1,6 +1,13 @@
-// ===== 저장소 키 =====
+// ===== 저장소 & Supabase 설정 =====
 const NOTES_STORAGE_KEY = "vibe_notepad_notes_v1";
 const THEME_STORAGE_KEY = "vibe_notepad_theme_v1";
+const SUPABASE_URL = "https://qcumykizssmpkeaokuub.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_sOqDEdLSArkBZIXJxsKZBw_orrQP1CJ";
+
+const supabaseClient =
+  window.supabase && typeof window.supabase.createClient === "function"
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+    : null;
 
 // ===== DOM 요소 =====
 const sidebar = document.getElementById("sidebar");
@@ -27,29 +34,66 @@ const downloadBtn = document.getElementById("downloadBtn");
 const pinBtn = document.getElementById("pinBtn");
 const deleteBtn = document.getElementById("deleteBtn");
 
+const authStatusText = document.getElementById("authStatusText");
+const authOpenBtn = document.getElementById("authOpenBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const authModal = document.getElementById("authModal");
+const authModalTitle = document.getElementById("authModalTitle");
+const authCloseBtn = document.getElementById("authCloseBtn");
+const authForm = document.getElementById("authForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authError = document.getElementById("authError");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const authToggleModeBtn = document.getElementById("authToggleModeBtn");
+
 // ===== 상태 =====
 let notes = [];
 let activeNoteId = null;
 let searchQuery = "";
 let activeTagFilter = null;
 let saveTimer = null;
+let currentUser = null;
+let isSignUpMode = false;
 
 // ===== 초기화 =====
-function init() {
+async function init() {
   loadTheme();
-  loadNotes();
+  bindEvents();
 
-  if (notes.length === 0) {
-    createWelcomeNote();
+  if (supabaseClient) {
+    const { data } = await supabaseClient.auth.getSession();
+    currentUser = data?.session?.user || null;
+
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user || null;
+      const changed = (nextUser?.id || null) !== (currentUser?.id || null);
+      currentUser = nextUser;
+      updateAuthUI();
+      if (changed) {
+        loadActiveSourceNotes();
+      }
+    });
+  }
+
+  updateAuthUI();
+  await loadActiveSourceNotes();
+}
+
+async function loadActiveSourceNotes() {
+  clearTimeout(saveTimer);
+  if (currentUser && supabaseClient) {
+    await loadRemoteNotes();
+  } else {
+    loadNotes();
+    if (notes.length === 0) {
+      createWelcomeNote();
+    }
   }
 
   const sorted = getFilteredAndSortedNotes();
-  if (sorted.length > 0) {
-    activeNoteId = sorted[0].id;
-  }
-
+  activeNoteId = sorted.length > 0 ? sorted[0].id : null;
   render();
-  bindEvents();
 }
 
 // ===== 테마(화이트 / 다크 모드) =====
@@ -89,6 +133,118 @@ function loadNotes() {
 
 function persistNotes() {
   localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
+}
+
+function mapRemoteNote(row) {
+  return {
+    id: row.id,
+    title: row.title || "",
+    body: row.body || "",
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    pinned: Boolean(row.pinned),
+    createdAt: Date.parse(row.created_at) || Date.now(),
+    updatedAt: Date.parse(row.updated_at) || Date.now(),
+  };
+}
+
+async function loadRemoteNotes() {
+  saveStatus.textContent = "불러오는 중...";
+  const { data, error } = await supabaseClient
+    .from("notes")
+    .select("id, title, body, tags, pinned, created_at, updated_at")
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    notes = [];
+    saveStatus.textContent = "불러오기 실패";
+    return;
+  }
+
+  notes = (data || []).map(mapRemoteNote);
+  saveStatus.textContent = "클라우드 동기화됨";
+}
+
+async function saveNoteChanges(note) {
+  if (currentUser && supabaseClient) {
+    const { error } = await supabaseClient
+      .from("notes")
+      .update({
+        title: note.title,
+        body: note.body,
+        tags: note.tags || [],
+        pinned: Boolean(note.pinned),
+        updated_at: new Date(note.updatedAt).toISOString(),
+      })
+      .eq("id", note.id);
+
+    saveStatus.textContent = error ? "저장 실패" : "클라우드 저장됨";
+    return !error;
+  }
+
+  persistNotes();
+  saveStatus.textContent = currentUser ? "클라우드 저장됨" : "자동 저장됨";
+  return true;
+}
+
+function updateAuthUI() {
+  if (currentUser) {
+    authStatusText.textContent = `☁️ ${currentUser.email || "로그인됨"}`;
+    authOpenBtn.classList.add("hidden");
+    logoutBtn.classList.remove("hidden");
+  } else {
+    authStatusText.textContent = "로컬 저장 모드";
+    authOpenBtn.classList.remove("hidden");
+    logoutBtn.classList.add("hidden");
+  }
+}
+
+function openAuthModal() {
+  authError.classList.add("hidden");
+  authError.textContent = "";
+  authModal.classList.remove("hidden");
+  authEmail.focus();
+}
+
+function closeAuthModal() {
+  authModal.classList.add("hidden");
+}
+
+function setAuthMode(signUp) {
+  isSignUpMode = signUp;
+  authModalTitle.textContent = signUp ? "Supabase 회원가입" : "Supabase 로그인";
+  authSubmitBtn.textContent = signUp ? "회원가입" : "로그인";
+  authToggleModeBtn.textContent = signUp ? "로그인으로 전환" : "회원가입으로 전환";
+  authError.classList.add("hidden");
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  if (!supabaseClient) return;
+
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+  authError.classList.add("hidden");
+  authSubmitBtn.disabled = true;
+
+  const { error } = isSignUpMode
+    ? await supabaseClient.auth.signUp({ email, password })
+    : await supabaseClient.auth.signInWithPassword({ email, password });
+
+  authSubmitBtn.disabled = false;
+
+  if (error) {
+    authError.textContent = error.message;
+    authError.classList.remove("hidden");
+    return;
+  }
+
+  closeAuthModal();
+  authPassword.value = "";
+}
+
+async function handleLogout() {
+  if (!supabaseClient) return;
+  await supabaseClient.auth.signOut();
 }
 
 function createWelcomeNote() {
@@ -131,6 +287,10 @@ function formatDate(timestamp) {
   });
 }
 
+function stripHtml(raw) {
+  return String(raw || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
 function normalizeTag(raw) {
   const cleaned = raw.trim().replace(/^#+/, "").replace(/\s+/g, "_");
   return cleaned ? `#${cleaned}` : "";
@@ -171,23 +331,46 @@ function getActiveNote() {
 }
 
 // ===== 메모 CRUD =====
-function createNote() {
+async function createNote() {
   const now = Date.now();
-  const newNote = {
-    id: generateId(),
-    title: "",
-    body: "",
-    tags: activeTagFilter ? [activeTagFilter] : [],
-    pinned: false,
-    createdAt: now,
-    updatedAt: now,
-  };
+  const initialTags = activeTagFilter ? [activeTagFilter] : [];
+  let newNote;
+
+  if (currentUser && supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from("notes")
+      .insert({
+        user_id: currentUser.id,
+        title: "",
+        body: "",
+        tags: initialTags,
+        pinned: false,
+      })
+      .select("id, title, body, tags, pinned, created_at, updated_at")
+      .single();
+
+    if (error || !data) {
+      saveStatus.textContent = "메모 생성 실패";
+      return;
+    }
+    newNote = mapRemoteNote(data);
+  } else {
+    newNote = {
+      id: generateId(),
+      title: "",
+      body: "",
+      tags: initialTags,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
 
   notes.unshift(newNote);
   activeNoteId = newNote.id;
   searchQuery = "";
   searchInput.value = "";
-  persistNotes();
+  if (!currentUser) persistNotes();
   render();
   noteTitle.focus();
   sidebar.classList.remove("open");
@@ -206,24 +389,23 @@ function updateActiveNote() {
   saveStatus.textContent = "저장 중...";
 
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    persistNotes();
-    saveStatus.textContent = "자동 저장됨";
+  saveTimer = setTimeout(async () => {
+    await saveNoteChanges(note);
     renderNoteList();
-  }, 200);
+  }, 300);
 }
 
-function togglePinActiveNote() {
+async function togglePinActiveNote() {
   const note = getActiveNote();
   if (!note) return;
 
   note.pinned = !note.pinned;
   note.updatedAt = Date.now();
-  persistNotes();
   render();
+  await saveNoteChanges(note);
 }
 
-function addTagToActiveNote(rawTag) {
+async function addTagToActiveNote(rawTag) {
   const note = getActiveNote();
   if (!note) return;
 
@@ -234,12 +416,12 @@ function addTagToActiveNote(rawTag) {
   if (!note.tags.includes(tag)) {
     note.tags.push(tag);
     note.updatedAt = Date.now();
-    persistNotes();
     render();
+    await saveNoteChanges(note);
   }
 }
 
-function removeTagFromActiveNote(tag) {
+async function removeTagFromActiveNote(tag) {
   const note = getActiveNote();
   if (!note || !note.tags) return;
 
@@ -250,8 +432,8 @@ function removeTagFromActiveNote(tag) {
     activeTagFilter = null;
   }
 
-  persistNotes();
   render();
+  await saveNoteChanges(note);
 }
 
 function downloadActiveNote() {
@@ -276,18 +458,26 @@ function downloadActiveNote() {
   URL.revokeObjectURL(url);
 }
 
-function deleteActiveNote() {
+async function deleteActiveNote() {
   const note = getActiveNote();
   if (!note) return;
 
   const displayTitle = note.title.trim() || "제목 없음";
   if (!confirm(`"${displayTitle}" 메모를 삭제할까요?`)) return;
 
+  if (currentUser && supabaseClient) {
+    const { error } = await supabaseClient.from("notes").delete().eq("id", note.id);
+    if (error) {
+      saveStatus.textContent = "삭제 실패";
+      return;
+    }
+  }
+
   notes = notes.filter((n) => n.id !== note.id);
   if (activeTagFilter && !getAllTags().includes(activeTagFilter)) {
     activeTagFilter = null;
   }
-  persistNotes();
+  if (!currentUser) persistNotes();
 
   const remaining = getFilteredAndSortedNotes();
   activeNoteId = remaining.length > 0 ? remaining[0].id : null;
@@ -366,7 +556,7 @@ function renderNoteList() {
 
     const preview = document.createElement("div");
     preview.className = "note-item-preview";
-    preview.textContent = note.body.trim().replace(/\n+/g, " ") || "내용 없음";
+    preview.textContent = stripHtml(note.body) || "내용 없음";
 
     li.appendChild(top);
     li.appendChild(preview);
@@ -417,7 +607,7 @@ function renderEditor() {
   noteBody.value = note.body;
   noteMeta.textContent = `마지막 수정: ${formatDate(note.updatedAt)}`;
   charCount.textContent = `${note.body.length}자`;
-  saveStatus.textContent = "자동 저장됨";
+  saveStatus.textContent = currentUser ? "클라우드 저장됨" : "자동 저장됨";
 
   noteTagList.innerHTML = "";
   (note.tags || []).forEach((tag) => {
@@ -471,6 +661,15 @@ function bindEvents() {
   sidebarToggle.addEventListener("click", () => {
     sidebar.classList.toggle("open");
   });
+
+  authOpenBtn.addEventListener("click", openAuthModal);
+  authCloseBtn.addEventListener("click", closeAuthModal);
+  authModal.addEventListener("click", (e) => {
+    if (e.target === authModal) closeAuthModal();
+  });
+  authToggleModeBtn.addEventListener("click", () => setAuthMode(!isSignUpMode));
+  authForm.addEventListener("submit", handleAuthSubmit);
+  logoutBtn.addEventListener("click", handleLogout);
 }
 
 init();

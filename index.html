@@ -50,6 +50,12 @@
       <div class="note-count" id="noteCount">총 0개의 메모</div>
 
       <ul class="note-list" id="noteList" aria-label="메모 목록"></ul>
+
+      <div class="auth-bar" id="authBar">
+        <span class="auth-status-text" id="authStatusText">로컬 저장 모드</span>
+        <button type="button" class="ghost-btn auth-btn" id="authOpenBtn">로그인</button>
+        <button type="button" class="ghost-btn auth-btn hidden" id="logoutBtn">로그아웃</button>
+      </div>
     </aside>
 
     <!-- 오른쪽 메인 영역: 메모 편집기 -->
@@ -135,6 +141,32 @@
     </main>
   </div>
 
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="authModalTitle">Supabase 로그인</h2>
+        <button type="button" class="icon-btn" id="authCloseBtn" aria-label="닫기">✕</button>
+      </div>
+      <p class="modal-desc">로그인하면 Supabase 클라우드 DB에 메모가 저장되어 어디서나 이어서 볼 수 있습니다.</p>
+      <form id="authForm" class="auth-form">
+        <label class="auth-label">
+          이메일
+          <input type="email" id="authEmail" class="auth-input" placeholder="name@example.com" required />
+        </label>
+        <label class="auth-label">
+          비밀번호
+          <input type="password" id="authPassword" class="auth-input" placeholder="6자 이상 입력" minlength="6" required />
+        </label>
+        <div class="auth-error hidden" id="authError"></div>
+        <div class="auth-actions">
+          <button type="submit" class="primary-btn" id="authSubmitBtn">로그인</button>
+          <button type="button" class="ghost-btn" id="authToggleModeBtn">회원가입으로 전환</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
